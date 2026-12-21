@@ -1,10 +1,10 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { getProfile, type AuthUser } from "@/lib/auth";
-import { getTrips, type Trip } from "@/lib/trips";
+import { createTrip, getTrips, type Trip } from "@/lib/trips";
 import NotificationBell from "@/components/NotificationBell";
 
 function formatDate(date: string) {
@@ -32,9 +32,19 @@ export default function DashboardPage() {
   const [activeFilter, setActiveFilter] = useState("All trips");
   const [today, setToday] = useState<Date | null>(null);
 
+  // Create Trip Modal
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+
+  const [title, setTitle] = useState("");
+  const [destination, setDestination] = useState("");
+  const [description, setDescription] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+
   useEffect(() => {
     async function loadDashboard() {
-      // Set today's date regardless of API success or failure.
       setToday(getDateOnly(new Date()));
 
       try {
@@ -72,6 +82,70 @@ export default function DashboardPage() {
     localStorage.removeItem("tripsync_token");
     localStorage.removeItem("tripsync_user");
     router.replace("/login");
+  }
+
+  function openCreateModal() {
+    setCreateError("");
+    setShowCreateModal(true);
+  }
+
+  function closeCreateModal() {
+    if (creating) return;
+
+    setShowCreateModal(false);
+    setCreateError("");
+  }
+
+  async function handleCreateTrip(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setCreateError("");
+
+    if (startDate > endDate) {
+      setCreateError("End date must be after the start date.");
+      return;
+    }
+
+    setCreating(true);
+
+    try {
+      const newTrip = await createTrip({
+        title: title.trim(),
+        destination: destination.trim(),
+        description: description.trim() || undefined,
+        startDate,
+        endDate,
+      });
+
+      // Add the new trip to the dashboard immediately.
+      setTrips((currentTrips) => [newTrip, ...currentTrips]);
+
+      // Reset form and close modal.
+      setTitle("");
+      setDestination("");
+      setDescription("");
+      setStartDate("");
+      setEndDate("");
+      setShowCreateModal(false);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Unable to create trip.";
+
+      if (
+        message === "You are not logged in." ||
+        message.toLowerCase().includes("unauthorized")
+      ) {
+        localStorage.removeItem("tripsync_token");
+        localStorage.removeItem("tripsync_user");
+        router.replace("/login");
+        return;
+      }
+
+      setCreateError(message);
+    } finally {
+      setCreating(false);
+    }
   }
 
   const filteredTrips = useMemo(() => {
@@ -182,7 +256,7 @@ export default function DashboardPage() {
           </div>
 
           <button
-            onClick={() => router.push("/trips/new")}
+            onClick={openCreateModal}
             className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
           >
             + Create new trip
@@ -277,7 +351,7 @@ export default function DashboardPage() {
 
               {trips.length === 0 && (
                 <button
-                  onClick={() => router.push("/trips/new")}
+                  onClick={openCreateModal}
                   className="mt-5 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700"
                 >
                   Create your first trip
@@ -330,6 +404,143 @@ export default function DashboardPage() {
           )}
         </section>
       </div>
+
+      {/* Create Trip Modal */}
+      {showCreateModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 px-4 py-8 backdrop-blur-sm"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) {
+              closeCreateModal();
+            }
+          }}
+        >
+          <div className="my-auto w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl sm:p-8">
+            <div className="mb-6 flex items-start justify-between">
+              <div>
+                <p className="text-sm font-semibold text-indigo-600">
+                  START YOUR ADVENTURE
+                </p>
+                <h2 className="mt-1 text-2xl font-bold text-gray-900">
+                  Create a new trip
+                </h2>
+                <p className="mt-2 text-sm text-gray-500">
+                  Add the basic details of your next journey.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeCreateModal}
+                disabled={creating}
+                className="rounded-lg px-2 py-1 text-xl text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
+                aria-label="Close modal"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateTrip} className="space-y-4">
+              <div>
+                <label className="mb-2 block text-sm font-medium text-gray-700">
+                  Trip name
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Summer in Japan"
+                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-medium text-gray-700">
+                  Destination
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                  placeholder="e.g. Tokyo, Japan"
+                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-medium text-gray-700">
+                  Description
+                  <span className="ml-1 text-gray-400">(optional)</span>
+                </label>
+                <textarea
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Tell us a little about this trip..."
+                  rows={3}
+                  className="w-full resize-none rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-gray-700">
+                    Start date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-sm font-medium text-gray-700">
+                    End date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    min={startDate || undefined}
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 px-3 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                  />
+                </div>
+              </div>
+
+              {createError && (
+                <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
+                  {createError}
+                </p>
+              )}
+
+              <div className="flex flex-col-reverse gap-3 pt-3 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={closeCreateModal}
+                  disabled={creating}
+                  className="rounded-xl border border-gray-200 px-5 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {creating ? "Creating trip..." : "Create Trip"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

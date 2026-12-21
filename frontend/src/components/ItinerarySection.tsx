@@ -13,6 +13,7 @@ import {
 
 interface Props {
   tripId: string;
+  onActivitiesChange?: (count: number) => void;
 }
 
 const emptyForm = {
@@ -48,7 +49,10 @@ function formatTime(value: string) {
   });
 }
 
-export default function ItinerarySection({ tripId }: Props) {
+export default function ItinerarySection({
+  tripId,
+  onActivitiesChange,
+}: Props) {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -62,6 +66,7 @@ export default function ItinerarySection({ tripId }: Props) {
       setLoading(true);
       const data = await getActivities(tripId);
       setActivities(data);
+      onActivitiesChange?.(data.length);
       setError("");
     } catch (err) {
       setError(

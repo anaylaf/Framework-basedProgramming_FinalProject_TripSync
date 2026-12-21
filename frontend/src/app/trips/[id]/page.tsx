@@ -87,6 +87,20 @@ function TripDetailContent() {
     }
   }, [tripId, router]);
 
+  function handleActivitiesChange(count: number) {
+    setTrip((currentTrip) => {
+        if (!currentTrip) return currentTrip;
+
+        return {
+        ...currentTrip,
+        _count: {
+            ...currentTrip._count,
+            activities: count,
+        },
+        };
+    });
+    }
+
   function handleLogout() {
     localStorage.removeItem("tripsync_token");
     localStorage.removeItem("tripsync_user");
@@ -324,7 +338,7 @@ function TripDetailContent() {
         isOwner={isOwner}
         />
 
-        <ItinerarySection tripId={trip.id} />
+        <ItinerarySection tripId={trip.id} onActivitiesChange={handleActivitiesChange}/>
 
         <ProposalsSection
         tripId={trip.id}

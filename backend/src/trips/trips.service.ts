@@ -235,22 +235,30 @@ export class TripsService {
           },
         },
       },
-      include: {
+      
+        include: {
         members: {
-          include: {
+            include: {
             user: {
-              select: {
+                select: {
                 id: true,
                 name: true,
                 email: true,
-              },
+                },
             },
-          },
+            },
         },
         activities: true,
         proposals: true,
         files: true,
-      },
+        _count: {
+            select: {
+            activities: true,
+            proposals: true,
+            },
+        },
+        },
+
     });
 
     if (!trip) {
