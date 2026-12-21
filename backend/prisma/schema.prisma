@@ -1,0 +1,219 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TripRole {
+  OWNER
+  MEMBER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum ProposalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  IMPLEMENTED
+}
+
+enum VoteChoice {
+  YES
+  NO
+}
+
+enum NotificationType {
+  TRIP_INVITATION
+  INVITATION_ACCEPTED
+  NEW_PROPOSAL
+  PROPOSAL_DECISION
+  ITINERARY_UPDATED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  ownedTrips        Trip[]              @relation("TripOwner")
+  memberships       TripMember[]
+  sentInvitations   TripInvitation[]    @relation("InvitationSender")
+  receivedInvites   TripInvitation[]    @relation("InvitationReceiver")
+  createdActivities ItineraryActivity[] @relation("ActivityCreator")
+  createdProposals  ActivityProposal[]  @relation("ProposalCreator")
+  decidedProposals  ActivityProposal[]  @relation("ProposalDecider")
+  votes             Vote[]
+  uploadedFiles     TravelFile[]
+  notifications     Notification[]
+  refreshTokens     RefreshToken[]
+}
+
+model Trip {
+  id          String   @id @default(cuid())
+  title       String
+  destination String
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  ownerId     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner         User                @relation("TripOwner", fields: [ownerId], references: [id])
+  members       TripMember[]
+  invitations   TripInvitation[]
+  activities    ItineraryActivity[]
+  proposals     ActivityProposal[]
+  files         TravelFile[]
+  notifications Notification[]
+
+  @@index([ownerId])
+}
+
+model TripMember {
+  id       String   @id @default(cuid())
+  tripId   String
+  userId   String
+  role     TripRole @default(MEMBER)
+  joinedAt DateTime @default(now())
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, userId])
+}
+
+model TripInvitation {
+  id           String           @id @default(cuid())
+  tripId       String
+  senderId     String
+  inviteeId    String?
+  inviteeEmail String
+  tokenHash    String           @unique
+  status       InvitationStatus @default(PENDING)
+  expiresAt    DateTime
+  respondedAt  DateTime?
+  createdAt    DateTime         @default(now())
+
+  trip    Trip  @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  sender  User  @relation("InvitationSender", fields: [senderId], references: [id])
+  invitee User? @relation("InvitationReceiver", fields: [inviteeId], references: [id])
+
+  @@index([tripId, status])
+  @@index([inviteeEmail])
+}
+
+model ItineraryActivity {
+  id            String   @id @default(cuid())
+  tripId        String
+  createdById   String
+  title         String
+  description   String?
+  location      String?
+  startAt       DateTime
+  endAt         DateTime
+  estimatedCost Decimal?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  trip      Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  createdBy User @relation("ActivityCreator", fields: [createdById], references: [id])
+
+  @@index([tripId, startAt])
+}
+
+model ActivityProposal {
+  id            String         @id @default(cuid())
+  tripId        String
+  createdById   String
+  title         String
+  description   String?
+  location      String?
+  startAt       DateTime?
+  endAt         DateTime?
+  estimatedCost Decimal?
+  status        ProposalStatus @default(PENDING)
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  trip      Trip   @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  createdBy User   @relation("ProposalCreator", fields: [createdById], references: [id])
+  decidedBy User?  @relation("ProposalDecider", fields: [decidedById], references: [id])
+  votes     Vote[]
+
+  @@index([tripId, status])
+}
+
+model Vote {
+  id         String     @id @default(cuid())
+  proposalId String
+  userId     String
+  choice     VoteChoice
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  proposal ActivityProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([proposalId, userId])
+}
+
+model TravelFile {
+  id           String   @id @default(cuid())
+  tripId       String
+  uploadedById String
+  fileName     String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  storagePath  String
+  uploadedAt   DateTime @default(now())
+
+  trip       Trip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  uploadedBy User @relation(fields: [uploadedById], references: [id])
+
+  @@index([tripId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  tripId    String?
+  type      NotificationType
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trip Trip? @relation(fields: [tripId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
